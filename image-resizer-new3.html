@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>圖片裁切下載工具</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f4f3ef;--surface:#fff;--surface2:#edece7;
+  --border:#dddbd3;--border2:#bbb9b0;
+  --text:#1a1917;--text2:#6b6860;--text3:#9c9a94;
+  --blue:#1a56a0;--blue-light:#e8f0fb;--blue-mid:#3b7dd8;
+  --green:#1e6e3c;--green-light:#e6f4ec;
+  --r:10px;--rl:14px;
+}
+body{font-family:'Noto Sans TC',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+
+/* Header */
+header{background:var(--surface);border-bottom:1px solid var(--border);padding:15px 26px;display:flex;align-items:center;gap:13px;position:sticky;top:0;z-index:200}
+.logo{width:34px;height:34px;background:var(--blue);border-radius:8px;display:flex;align-items:center;justify-content:center}
+.logo svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+header h1{font-size:16px;font-weight:700}
+header p{font-size:12px;color:var(--text2);margin-top:1px}
+
+/* Steps */
+.steps{display:flex;margin:20px 26px 0;border-radius:var(--rl);overflow:hidden;border:1px solid var(--border)}
+.step{flex:1;padding:11px 13px;background:var(--surface);display:flex;align-items:center;gap:8px;border-right:1px solid var(--border);transition:background .2s}
+.step:last-child{border-right:none}
+.step.active{background:var(--blue-light)}
+.step.done{background:var(--green-light)}
+.step-num{width:22px;height:22px;border-radius:50%;background:var(--border2);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .2s}
+.step.active .step-num{background:var(--blue)}
+.step.done .step-num{background:var(--green)}
+.step-label{font-size:11px;font-weight:500;color:var(--text2)}
+.step.active .step-label{color:var(--blue);font-weight:700}
+.step.done .step-label{color:var(--green)}
+
+/* Layout */
+.main{max-width:1040px;margin:18px auto 60px;padding:0 22px;display:grid;grid-template-columns:1fr 330px;gap:16px;align-items:start}
+@media(max-width:780px){.main{grid-template-columns:1fr}.steps{margin:14px 14px 0}}
+
+/* Card */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);padding:18px 20px;margin-bottom:14px}
+.card-title{font-size:11px;font-weight:700;color:var(--text2);letter-spacing:.08em;text-transform:uppercase;display:flex;align-items:center;gap:7px;margin-bottom:13px}
+.card-title .dot{width:6px;height:6px;border-radius:50%;background:var(--blue);flex-shrink:0}
+.row-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}
+.row-head .card-title{margin-bottom:0}
+
+/* Upload */
+.upload-area{border:2px dashed var(--border2);border-radius:var(--r);padding:28px 18px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s;background:var(--surface2)}
+.upload-area:hover,.upload-area.dragover{border-color:var(--blue);background:var(--blue-light)}
+.upload-icon{width:44px;height:44px;margin:0 auto 10px;background:var(--blue-light);border-radius:11px;display:flex;align-items:center;justify-content:center}
+.upload-icon svg{width:22px;height:22px;stroke:var(--blue);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.upload-area h3{font-size:14px;font-weight:700;margin-bottom:3px}
+.upload-area p{font-size:12px;color:var(--text2)}
+#fileInput{display:none}
+
+/* Queue */
+.queue{display:flex;flex-direction:column;gap:7px;margin-top:12px}
+.queue-item{display:flex;align-items:center;gap:10px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);padding:8px 10px;cursor:pointer;transition:border-color .15s,background .15s;position:relative}
+.queue-item:hover{border-color:var(--blue-mid)}
+.queue-item.active{border:1.5px solid var(--blue);background:var(--blue-light)}
+.queue-item.done{border-color:var(--green);background:var(--green-light)}
+.queue-thumb{width:44px;height:44px;object-fit:cover;border-radius:6px;flex-shrink:0;background:var(--border)}
+.queue-info{flex:1;min-width:0}
+.queue-name{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.queue-dim{font-size:11px;color:var(--text3);margin-top:2px}
+.queue-status{font-size:11px;font-weight:700;flex-shrink:0}
+.queue-item.active .queue-status{color:var(--blue)}
+.queue-item.done .queue-status{color:var(--green)}
+.queue-del{position:absolute;top:5px;right:6px;width:18px;height:18px;background:none;border:none;cursor:pointer;font-size:14px;color:var(--text3);line-height:1;display:flex;align-items:center;justify-content:center;border-radius:50%;transition:background .15s,color .15s}
+.queue-del:hover{background:var(--border);color:var(--text)}
+.add-more{display:flex;align-items:center;gap:7px;padding:8px 10px;border:1px dashed var(--border2);border-radius:var(--r);cursor:pointer;font-size:12px;color:var(--text2);background:none;width:100%;font-family:inherit;transition:border-color .15s,color .15s}
+.add-more:hover{border-color:var(--blue);color:var(--blue)}
+
+/* Canvas */
+.canvas-wrap{position:relative;background:#111;border-radius:var(--r);overflow:hidden;display:none;touch-action:none}
+#previewCanvas{display:block;width:100%;height:auto}
+#cropOverlay{position:absolute;top:0;left:0;width:100%;height:100%;cursor:move}
+.canvas-info{font-size:11px;color:var(--text3);margin-top:5px;text-align:center}
+
+/* Platform */
+.platform-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.platform-btn{background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);padding:9px 10px;cursor:pointer;text-align:left;transition:border-color .15s,background .15s;font-family:inherit;width:100%}
+.platform-btn:hover{border-color:var(--blue-mid);background:var(--blue-light)}
+.platform-btn.active{border:1.5px solid var(--blue);background:var(--blue-light)}
+.platform-btn .pname{font-size:12px;font-weight:500;color:var(--text);display:block}
+.platform-btn .psize{font-size:10px;color:var(--text3);margin-top:2px;display:block}
+.platform-btn.active .pname{color:var(--blue)}
+.platform-btn.active .psize{color:var(--blue-mid)}
+.custom-section{margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
+.custom-label{font-size:11px;font-weight:700;color:var(--text2);letter-spacing:.06em;margin-bottom:8px}
+.size-row{display:flex;gap:7px;align-items:flex-end}
+.field{flex:1}
+.field label{font-size:11px;color:var(--text2);display:block;margin-bottom:4px;font-weight:500}
+.field input{width:100%;padding:8px 9px;font-size:14px;font-family:inherit;border:1px solid var(--border2);border-radius:var(--r);background:var(--surface);color:var(--text);transition:border-color .15s,box-shadow .15s}
+.field input:focus{outline:none;border-color:var(--blue-mid);box-shadow:0 0 0 3px rgba(59,125,216,.12)}
+.lock-btn{width:34px;height:34px;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--r);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;transition:all .15s;flex-shrink:0;font-family:inherit}
+.lock-btn.locked{background:var(--blue-light);border-color:var(--blue)}
+.crop-info{background:var(--blue-light);border-radius:var(--r);padding:9px 12px;margin-top:11px;font-size:12px;color:var(--blue);border:1px solid rgba(59,125,216,.2);line-height:1.6;display:none}
+.crop-info strong{font-weight:700}
+
+/* Quality + btn */
+.quality-row{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.quality-row .ql{font-size:12px;color:var(--text2);min-width:52px;font-weight:500}
+.quality-row input[type=range]{flex:1;accent-color:var(--blue);cursor:pointer}
+.quality-row .qv{font-size:12px;font-weight:700;color:var(--blue);min-width:30px;text-align:right}
+.btn-primary{width:100%;padding:12px;background:var(--blue);color:#fff;border:none;border-radius:var(--r);font-size:14px;font-weight:700;font-family:inherit;cursor:pointer;transition:background .15s,transform .1s}
+.btn-primary:hover:not(:disabled){background:#0d3d75}
+.btn-primary:active:not(:disabled){transform:scale(.99)}
+.btn-primary:disabled{background:var(--border2);cursor:not-allowed}
+.btn-secondary{width:100%;padding:10px;background:none;color:var(--blue);border:1px solid var(--blue);border-radius:var(--r);font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;transition:background .15s;margin-top:8px}
+.btn-secondary:hover:not(:disabled){background:var(--blue-light)}
+.btn-secondary:disabled{color:var(--text3);border-color:var(--border2);cursor:not-allowed}
+.note{font-size:11px;color:var(--text3);margin-top:9px;padding:7px 10px;background:var(--surface2);border-radius:var(--r);border-left:3px solid var(--blue-mid);line-height:1.6}
+
+/* Progress */
+.progress-wrap{margin-top:10px;display:none}
+.progress-bar{height:4px;background:var(--border);border-radius:2px;overflow:hidden}
+.progress-fill{height:100%;background:var(--blue);width:0%;transition:width .25s ease;border-radius:2px}
+.progress-text{font-size:11px;color:var(--text2);margin-top:5px}
+
+/* Reset */
+.reset-btn{font-size:11px;color:var(--text3);background:none;border:none;cursor:pointer;text-decoration:underline;font-family:inherit}
+.reset-btn:hover{color:var(--text2)}
+
+/* Toast */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--text);color:#fff;padding:10px 20px;border-radius:100px;font-size:13px;font-weight:500;opacity:0;transition:all .3s ease;pointer-events:none;z-index:999;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.success{background:var(--green)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9l4-4 4 4 5-5 5 5"/></svg>
+  </div>
+  <div>
+    <h1>圖片裁切下載工具</h1>
+    <p>社群平台圖片尺寸一鍵裁切・支援批次處理</p>
+  </div>
+</header>
+
+<div class="steps">
+  <div class="step active" id="s1"><div class="step-num">1</div><div class="step-label">上傳照片</div></div>
+  <div class="step" id="s2"><div class="step-num">2</div><div class="step-label">選擇平台尺寸</div></div>
+  <div class="step" id="s3"><div class="step-num">3</div><div class="step-label">拖曳裁切範圍</div></div>
+  <div class="step" id="s4"><div class="step-num">4</div><div class="step-label">下載圖片</div></div>
+</div>
+
+<div class="main">
+
+  <!-- 左欄 -->
+  <div>
+    <!-- 上傳 + 佇列 -->
+    <div class="card" id="uploadCard">
+      <div class="card-title"><span class="dot"></span>步驟 1 ── 上傳照片</div>
+      <div class="upload-area" id="uploadArea">
+        <div class="upload-icon">
+          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        </div>
+        <h3>點擊或拖曳照片到此處</h3>
+        <p>支援 JPG、PNG、WEBP，可一次選取多張</p>
+        <p style="margin-top:4px;font-size:11px;color:var(--text3)">長邊自動縮為 1920px</p>
+      </div>
+      <input type="file" id="fileInput" accept="image/*" multiple>
+      <div class="queue" id="queueList" style="display:none"></div>
+      <button class="add-more" id="addMoreBtn" style="display:none;margin-top:7px" onclick="fileInput.click()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        繼續新增照片
+      </button>
+    </div>
+
+    <!-- 預覽 + 裁切框 -->
+    <div class="card" id="previewCard" style="display:none">
+      <div class="row-head">
+        <div class="card-title"><span class="dot"></span>步驟 3 ── 拖曳虛線框選取裁切範圍</div>
+        <button class="reset-btn" id="resetBtn">↩ 全部清除</button>
+      </div>
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="previewCanvas"></canvas>
+        <canvas id="cropOverlay"></canvas>
+      </div>
+      <div class="canvas-info" id="canvasInfo"></div>
+    </div>
+  </div>
+
+  <!-- 右欄 -->
+  <div>
+    <!-- 平台選擇 -->
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>步驟 2 ── 選擇平台 / 自訂尺寸</div>
+      <div class="platform-grid" id="platformGrid"></div>
+      <div class="custom-section">
+        <div class="custom-label">自訂尺寸</div>
+        <div class="size-row">
+          <div class="field">
+            <label>寬度 (px)</label>
+            <input type="number" id="widthInput" placeholder="1200" min="1" max="9999">
+          </div>
+          <button class="lock-btn locked" id="lockBtn" title="鎖定長寬比">🔒</button>
+          <div class="field">
+            <label>高度 (px)</label>
+            <input type="number" id="heightInput" placeholder="630" min="1" max="9999">
+          </div>
+        </div>
+      </div>
+      <div class="crop-info" id="cropInfo">
+        裁切目標：<strong id="cropSizeLabel">—</strong><br>
+        <span style="font-size:11px;opacity:.8">在左側預覽圖上拖曳虛線框調整位置，<br>每張圖可設定不同的裁切位置</span>
+      </div>
+    </div>
+
+    <!-- 下載 -->
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>步驟 4 ── 輸出與下載</div>
+      <div class="quality-row">
+        <span class="ql">輸出品質</span>
+        <input type="range" id="qualityRange" min="50" max="100" value="90" step="5">
+        <span class="qv" id="qualityVal">90%</span>
+      </div>
+      <button class="btn-primary" id="confirmCropBtn" disabled>確認此張裁切位置 →</button>
+      <button class="btn-secondary" id="downloadBtn" disabled>全部裁切並下載</button>
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="progress-text" id="progressText"></div>
+      </div>
+      <div class="note" id="downloadNote">請先上傳照片並選擇平台尺寸。</div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── 狀態 ───────────────────────────────────────────────
+const MAX_LONG = 1920;
+let queue = [];          // [{file, name, imgEl, w, h, cropX, cropY, cropW, cropH, confirmed}]
+let currentIdx = -1;
+let locked = true;
+let aspectRatio = null;
+let targetW = 0, targetH = 0;
+
+// 拖曳相關
+let isDragging = false;
+let dragStartX = 0, dragStartY = 0;
+let dragStartCropX = 0, dragStartCropY = 0;
+let displayScale = 1;
+
+// ── DOM ────────────────────────────────────────────────
+const fileInput     = document.getElementById('fileInput');
+const uploadArea    = document.getElementById('uploadArea');
+const queueList     = document.getElementById('queueList');
+const addMoreBtn    = document.getElementById('addMoreBtn');
+const previewCard   = document.getElementById('previewCard');
+const previewCanvas = document.getElementById('previewCanvas');
+const cropOverlay   = document.getElementById('cropOverlay');
+const canvasWrap    = document.getElementById('canvasWrap');
+const canvasInfo    = document.getElementById('canvasInfo');
+const platformGrid  = document.getElementById('platformGrid');
+const widthInput    = document.getElementById('widthInput');
+const heightInput   = document.getElementById('heightInput');
+const lockBtn       = document.getElementById('lockBtn');
+const cropInfo      = document.getElementById('cropInfo');
+const cropSizeLabel = document.getElementById('cropSizeLabel');
+const qualityRange  = document.getElementById('qualityRange');
+const qualityVal    = document.getElementById('qualityVal');
+const confirmCropBtn= document.getElementById('confirmCropBtn');
+const downloadBtn   = document.getElementById('downloadBtn');
+const progressWrap  = document.getElementById('progressWrap');
+const progressFill  = document.getElementById('progressFill');
+const progressText  = document.getElementById('progressText');
+const downloadNote  = document.getElementById('downloadNote');
+const resetBtn      = document.getElementById('resetBtn');
+const toast         = document.getElementById('toast');
+
+// ── 平台 ───────────────────────────────────────────────
+const platforms = [
+  {name:'FB 貼文',w:1200,h:630},{name:'FB 封面',w:820,h:312},
+  {name:'IG 方形',w:1080,h:1080},{name:'IG 直式',w:1080,h:1350},
+  {name:'IG 限時',w:1080,h:1920},{name:'LINE 貼圖',w:370,h:320},
+  {name:'YT 縮圖',w:1280,h:720},{name:'Twitter',w:1200,h:675},
+  {name:'網站橫幅',w:1920,h:600},{name:'電子報',w:600,h:200},
+  {name:'部落格',w:800,h:533},
+];
+platforms.forEach(p => {
+  const btn = document.createElement('button');
+  btn.className = 'platform-btn';
+  btn.innerHTML = `<span class="pname">${p.name}</span><span class="psize">${p.w} × ${p.h} px</span>`;
+  btn.onclick = () => {
+    document.querySelectorAll('.platform-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    widthInput.value = p.w; heightInput.value = p.h;
+    aspectRatio = p.w / p.h;
+    locked = true; lockBtn.classList.add('locked'); lockBtn.textContent = '🔒';
+    applySize(p.w, p.h);
+  };
+  platformGrid.appendChild(btn);
+});
+
+// ── 鎖定比例 ───────────────────────────────────────────
+lockBtn.onclick = () => {
+  locked = !locked;
+  lockBtn.classList.toggle('locked', locked);
+  lockBtn.textContent = locked ? '🔒' : '🔓';
+  if (locked && widthInput.value && heightInput.value)
+    aspectRatio = parseFloat(widthInput.value) / parseFloat(heightInput.value);
+};
+widthInput.addEventListener('input', () => {
+  document.querySelectorAll('.platform-btn').forEach(b => b.classList.remove('active'));
+  const w = parseFloat(widthInput.value);
+  if (locked && aspectRatio && w) {
+    const newH = Math.round(w / aspectRatio);
+    heightInput.value = newH;
+  }
+  // 直接用 input 當下的值，不依賴 DOM 二次讀取
+  applySize(parseInt(widthInput.value)||0, parseInt(heightInput.value)||0);
+});
+heightInput.addEventListener('input', () => {
+  document.querySelectorAll('.platform-btn').forEach(b => b.classList.remove('active'));
+  const h = parseFloat(heightInput.value);
+  if (locked && aspectRatio && h) {
+    const newW = Math.round(h * aspectRatio);
+    widthInput.value = newW;
+  }
+  applySize(parseInt(widthInput.value)||0, parseInt(heightInput.value)||0);
+});
+qualityRange.addEventListener('input', () => { qualityVal.textContent = qualityRange.value + '%'; });
+
+// ── 上傳 ───────────────────────────────────────────────
+uploadArea.onclick = () => fileInput.click();
+uploadArea.ondragover = e => { e.preventDefault(); uploadArea.classList.add('dragover'); };
+uploadArea.ondragleave = () => uploadArea.classList.remove('dragover');
+uploadArea.ondrop = e => {
+  e.preventDefault(); uploadArea.classList.remove('dragover');
+  addFiles([...e.dataTransfer.files].filter(f => f.type.startsWith('image/')));
+};
+fileInput.addEventListener('change', () => { addFiles([...fileInput.files]); fileInput.value = ''; });
+
+resetBtn.onclick = () => {
+  queue = []; currentIdx = -1;
+  queueList.innerHTML = ''; queueList.style.display = 'none';
+  addMoreBtn.style.display = 'none';
+  previewCard.style.display = 'none';
+  canvasWrap.style.display = 'none';
+  cropInfo.style.display = 'none';
+  confirmCropBtn.disabled = true; downloadBtn.disabled = true;
+  downloadNote.textContent = '請先上傳照片並選擇平台尺寸。';
+  setStep(1);
+};
+
+function addFiles(files) {
+  if (!files.length) return;
+  const promises = files.map(file => new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width, h = img.height;
+        const ls = Math.max(w, h);
+        if (ls > MAX_LONG) { const r = MAX_LONG/ls; w = Math.round(w*r); h = Math.round(h*r); }
+        const off = document.createElement('canvas');
+        off.width = w; off.height = h;
+        off.getContext('2d').drawImage(img, 0, 0, w, h);
+        const resized = new Image();
+        resized.onload = () => {
+          // 計算初始裁切框
+          let cropW = w, cropH = h, cropX = 0, cropY = 0;
+          if (targetW && targetH) {
+            const ratio = targetW / targetH;
+            cropW = w; cropH = Math.round(w / ratio);
+            if (cropH > h) { cropH = h; cropW = Math.round(h * ratio); }
+            cropX = Math.round((w - cropW) / 2);
+            cropY = Math.round((h - cropH) / 2);
+          }
+          queue.push({ file, name: file.name, imgEl: resized, w, h, cropX, cropY, cropW, cropH, confirmed: false });
+          resolve();
+        };
+        resized.src = off.toDataURL('image/jpeg', 0.95);
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  }));
+
+  Promise.all(promises).then(() => {
+    renderQueue();
+    if (currentIdx < 0) selectItem(0);
+    else renderPreview();
+    queueList.style.display = 'flex';
+    addMoreBtn.style.display = 'flex';
+    previewCard.style.display = 'block';
+    setStep(targetW && targetH ? 3 : 2);
+    updateNote();
+  });
+}
+
+// ── 渲染佇列 ───────────────────────────────────────────
+function renderQueue() {
+  queueList.innerHTML = '';
+  queue.forEach((item, i) => {
+    const div = document.createElement('div');
+    div.className = 'queue-item' + (i === currentIdx ? ' active' : '') + (item.confirmed ? ' done' : '');
+    div.innerHTML = `
+      <img class="queue-thumb" src="${item.imgEl.src}" alt="${item.name}">
+      <div class="queue-info">
+        <div class="queue-name">${item.name}</div>
+        <div class="queue-dim">${item.w} × ${item.h} px</div>
+      </div>
+      <div class="queue-status">${item.confirmed ? '✓ 確認' : (i === currentIdx ? '編輯中' : '待處理')}</div>
+      <button class="queue-del" data-i="${i}" title="移除">×</button>
+    `;
+    div.onclick = e => { if (!e.target.classList.contains('queue-del')) selectItem(i); };
+    div.querySelector('.queue-del').onclick = e => { e.stopPropagation(); removeItem(i); };
+    queueList.appendChild(div);
+  });
+}
+
+function selectItem(i) {
+  if (i < 0 || i >= queue.length) return;
+  currentIdx = i;
+  renderQueue();
+  renderPreview();
+  setStep(targetW && targetH ? 3 : 2);
+}
+
+function removeItem(i) {
+  queue.splice(i, 1);
+  if (queue.length === 0) { resetBtn.onclick(); return; }
+  if (currentIdx >= queue.length) currentIdx = queue.length - 1;
+  renderQueue();
+  renderPreview();
+  updateNote();
+}
+
+// ── 渲染預覽 ───────────────────────────────────────────
+function renderPreview() {
+  if (currentIdx < 0 || !queue[currentIdx]) return;
+  const item = queue[currentIdx];
+  const maxW = canvasWrap.clientWidth || 620;
+  displayScale = Math.min(1, maxW / item.w);
+  const dW = Math.round(item.w * displayScale);
+  const dH = Math.round(item.h * displayScale);
+
+  previewCanvas.width = dW; previewCanvas.height = dH;
+  previewCanvas.style.width = dW+'px'; previewCanvas.style.height = dH+'px';
+  cropOverlay.width = dW; cropOverlay.height = dH;
+  cropOverlay.style.width = dW+'px'; cropOverlay.style.height = dH+'px';
+
+  previewCanvas.getContext('2d').drawImage(item.imgEl, 0, 0, dW, dH);
+  canvasWrap.style.display = 'block';
+  canvasInfo.textContent = `圖 ${currentIdx+1}/${queue.length}：${item.name}　尺寸 ${item.w} × ${item.h} px`;
+
+  if (targetW && targetH) drawCropBox();
+  else { cropOverlay.getContext('2d').clearRect(0, 0, dW, dH); }
+}
+
+// ── 尺寸變更 ───────────────────────────────────────────
+function applySize(tw, th) {
+  targetW = tw; targetH = th;
+  if (!targetW || !targetH) { confirmCropBtn.disabled = true; updateNote(); return; }
+
+  cropSizeLabel.textContent = `${targetW} × ${targetH} px`;
+  cropInfo.style.display = 'block';
+
+  // 重設所有未確認圖片的裁切框
+  queue.forEach(item => { if (!item.confirmed) resetCropForItem(item); });
+
+  // 重繪當前預覽
+  if (currentIdx >= 0) renderPreview();
+
+  confirmCropBtn.disabled = currentIdx < 0;
+  setStep(3);
+  updateNote();
+}
+
+// 保留舊名稱供內部相容
+function onSizeChange() { applySize(parseInt(widthInput.value)||0, parseInt(heightInput.value)||0); }
+
+function resetCropForItem(item) {
+  const ratio = targetW / targetH;
+  let cw = item.w, ch = Math.round(item.w / ratio);
+  if (ch > item.h) { ch = item.h; cw = Math.round(item.h * ratio); }
+  item.cropW = cw; item.cropH = ch;
+  item.cropX = Math.round((item.w - cw) / 2);
+  item.cropY = Math.round((item.h - ch) / 2);
+}
+
+// ── 畫裁切框 ───────────────────────────────────────────
+function drawCropBox() {
+  if (currentIdx < 0) return;
+  const item = queue[currentIdx];
+  if (!item || !targetW || !targetH) return;
+  const ctx = cropOverlay.getContext('2d');
+  const cW = cropOverlay.width, cH = cropOverlay.height;
+  ctx.clearRect(0, 0, cW, cH);
+
+  // 用 canvas 像素尺寸（非 CSS 顯示尺寸）對應原圖座標
+  const scaleX = cW / item.w;
+  const scaleY = cH / item.h;
+  const sx = Math.round(item.cropX * scaleX);
+  const sy = Math.round(item.cropY * scaleY);
+  const sw = Math.round(item.cropW * scaleX);
+  const sh = Math.round(item.cropH * scaleY);
+
+  // 遮罩
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(0, 0, cW, cH);
+  ctx.clearRect(sx, sy, sw, sh);
+  ctx.drawImage(item.imgEl, item.cropX, item.cropY, item.cropW, item.cropH, sx, sy, sw, sh);
+
+  // 虛線框
+  ctx.save();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.setLineDash([8,4]);
+  ctx.strokeRect(sx+.75, sy+.75, sw-1.5, sh-1.5);
+  ctx.restore();
+
+  // 四角把手
+  const hs = 10; ctx.fillStyle = '#fff';
+  [[sx,sy],[sx+sw-hs,sy],[sx,sy+sh-hs],[sx+sw-hs,sy+sh-hs]].forEach(([x,y]) => ctx.fillRect(x,y,hs,hs));
+
+  // 三分線
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = .8; ctx.setLineDash([4,4]);
+  [1/3,2/3].forEach(f => {
+    ctx.beginPath(); ctx.moveTo(sx+sw*f,sy); ctx.lineTo(sx+sw*f,sy+sh); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx,sy+sh*f); ctx.lineTo(sx+sw,sy+sh*f); ctx.stroke();
+  });
+  ctx.restore();
+
+  // 標籤
+  ctx.fillStyle = 'rgba(26,86,160,.88)';
+  ctx.fillRect(sx, sy, sw, 22);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 11px Noto Sans TC,sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${targetW} × ${targetH} px`, sx+8, sy+11);
+}
+
+// ── 拖曳 ───────────────────────────────────────────────
+function getPos(e) {
+  const rect = cropOverlay.getBoundingClientRect();
+  const src = e.touches ? e.touches[0] : e;
+  // 用 canvas 實際顯示寬高換算，避免 CSS 縮放造成偏移
+  const item = queue[currentIdx];
+  const scaleX = item.w / rect.width;
+  const scaleY = item.h / rect.height;
+  return {
+    x: (src.clientX - rect.left) * scaleX,
+    y: (src.clientY - rect.top)  * scaleY,
+  };
+}
+cropOverlay.addEventListener('mousedown', startDrag);
+cropOverlay.addEventListener('touchstart', e => startDrag(e.touches[0]), {passive:true});
+
+function startDrag(e) {
+  if (currentIdx < 0 || !targetW || !targetH) return;
+  const item = queue[currentIdx];
+  const {x,y} = getPos(e);
+  if (x>=item.cropX && x<=item.cropX+item.cropW && y>=item.cropY && y<=item.cropY+item.cropH) {
+    isDragging = true;
+    dragStartX = x; dragStartY = y;
+    dragStartCropX = item.cropX; dragStartCropY = item.cropY;
+    cropOverlay.style.cursor = 'grabbing';
+  }
+}
+function onMove(e) {
+  if (!isDragging || currentIdx < 0) return;
+  if (e.cancelable) e.preventDefault();
+  const item = queue[currentIdx];
+  const {x,y} = getPos(e);
+  item.cropX = Math.round(Math.max(0, Math.min(item.w-item.cropW, dragStartCropX+(x-dragStartX))));
+  item.cropY = Math.round(Math.max(0, Math.min(item.h-item.cropH, dragStartCropY+(y-dragStartY))));
+  drawCropBox();
+}
+window.addEventListener('mousemove', onMove);
+window.addEventListener('touchmove', onMove, {passive:false});
+window.addEventListener('mouseup', () => { isDragging=false; if(cropOverlay) cropOverlay.style.cursor='move'; });
+window.addEventListener('touchend', () => { isDragging=false; });
+
+// ── 確認此張裁切 ───────────────────────────────────────
+confirmCropBtn.onclick = () => {
+  if (currentIdx < 0) return;
+  queue[currentIdx].confirmed = true;
+  renderQueue();
+  // 自動跳到下一張未確認的
+  const next = queue.findIndex((item, i) => i > currentIdx && !item.confirmed);
+  if (next >= 0) { selectItem(next); showToast(`第 ${currentIdx} 張已確認，繼續下一張`, true); }
+  else {
+    const allDone = queue.every(item => item.confirmed);
+    if (allDone) { downloadBtn.disabled = false; setStep(4); showToast('全部確認完成！可以下載了 ✓', true); }
+    else showToast('此張已確認', true);
+  }
+  updateNote();
+};
+
+// ── 下載 ───────────────────────────────────────────────
+downloadBtn.onclick = async () => {
+  if (!targetW || !targetH) { showToast('請先選擇平台尺寸', false); return; }
+  const quality = parseInt(qualityRange.value) / 100;
+  const toProcess = queue.filter(item => item.confirmed);
+  if (!toProcess.length) { showToast('請先確認至少一張裁切位置', false); return; }
+
+  downloadBtn.disabled = true; confirmCropBtn.disabled = true;
+  progressWrap.style.display = 'block';
+
+  const results = [];
+  for (let i = 0; i < toProcess.length; i++) {
+    const item = toProcess[i];
+    progressFill.style.width = Math.round((i/toProcess.length)*90)+'%';
+    progressText.textContent = `處理中 ${i+1}/${toProcess.length}：${item.name}`;
+    const out = document.createElement('canvas');
+    out.width = targetW; out.height = targetH;
+    const ctx = out.getContext('2d');
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(item.imgEl, item.cropX, item.cropY, item.cropW, item.cropH, 0, 0, targetW, targetH);
+    const dataUrl = out.toDataURL('image/jpeg', quality);
+    const base = item.name.replace(/\.[^.]+$/,'');
+    results.push({ dataUrl, filename: `${base}_${targetW}x${targetH}.jpg` });
+    await sleep(40);
+  }
+
+  progressFill.style.width = '95%';
+
+  if (results.length === 1) {
+    progressText.textContent = '下載中...';
+    const a = document.createElement('a');
+    a.href = results[0].dataUrl; a.download = results[0].filename; a.click();
+  } else {
+    progressText.textContent = '打包 ZIP 中...';
+    const zip = new JSZip();
+    results.forEach(r => { zip.file(r.filename, r.dataUrl.split(',')[1], {base64:true}); });
+    const blob = await zip.generateAsync({type:'blob'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `images_${targetW}x${targetH}.zip`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  progressFill.style.width = '100%';
+  progressText.textContent = results.length === 1 ? '下載完成！' : `已將 ${results.length} 張打包下載！`;
+  showToast(results.length === 1 ? '圖片下載完成 ✓' : `${results.length} 張已打包 ZIP 下載 ✓`, true);
+  downloadBtn.disabled = false; confirmCropBtn.disabled = false;
+  setTimeout(() => { progressWrap.style.display='none'; progressFill.style.width='0%'; }, 4000);
+};
+
+// ── 工具 ───────────────────────────────────────────────
+function updateNote() {
+  const total = queue.length;
+  const confirmed = queue.filter(i => i.confirmed).length;
+  if (!total) { downloadNote.textContent = '請先上傳照片並選擇平台尺寸。'; downloadBtn.disabled=true; return; }
+  if (!targetW || !targetH) { downloadNote.textContent = `已上傳 ${total} 張，請在右側選擇平台尺寸。`; return; }
+  downloadNote.textContent = `共 ${total} 張・${confirmed} 張已確認裁切位置。${total > 1 ? '（兩張以上將打包為 ZIP）' : '（單張直接下載）'}`;
+  downloadBtn.disabled = confirmed === 0;
+  if (confirmed > 0) setStep(4);
+}
+
+function setStep(n) {
+  [1,2,3,4].forEach(i => {
+    const el = document.getElementById('s'+i);
+    el.classList.remove('active','done');
+    if (i < n) el.classList.add('done');
+    else if (i === n) el.classList.add('active');
+  });
+}
+
+let toastTimer;
+function showToast(msg, success=true) {
+  toast.textContent = msg;
+  toast.className = 'toast'+(success?' success':'');
+  void toast.offsetWidth; toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 3000);
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+window.addEventListener('resize', () => { if (currentIdx >= 0) renderPreview(); });
+</script>
+</body>
+</html>
